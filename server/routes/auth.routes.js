@@ -23,10 +23,11 @@ export function authRoutes() {
     databaseRateLimit(pool, { scope: 'register', max: 10, windowSeconds: 3600 }),
     asyncHandler(async (req, res) => {
       const email = normalizeEmail(req.body?.email)
-      const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : ''
       const password = req.body?.password
+      // Name is optional at signup; it defaults to something based on the email.
+      const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : ''
 
-      if (!validateFullName(fullName)) throw httpError(400, 'invalid_name', 'Please enter your full name (max 120 characters).')
+      if (fullName && !validateFullName(fullName)) throw httpError(400, 'invalid_name', 'Name must be at most 120 characters.')
       if (!isValidEmail(email)) throw httpError(400, 'invalid_email', 'Please enter a valid email address.')
       if (!validatePassword(password)) throw httpError(400, 'weak_password', PASSWORD_RULES)
 

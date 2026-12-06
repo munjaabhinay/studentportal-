@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Mail, User } from 'lucide-react'
+import { ArrowRight, Mail } from 'lucide-react'
 import { homePathFor, useAuth } from '../../context/AuthContext'
 import AuthLayout from '../../components/AuthLayout'
 import PasswordInput, { passwordProblem } from '../../components/PasswordInput'
@@ -14,7 +14,6 @@ export default function Register() {
   const location = useLocation()
 
   const [form, setForm] = useState({
-    fullName: '',
     email: location.state?.email || '',
     password: '',
     confirm: '',
@@ -25,7 +24,6 @@ export default function Register() {
   const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }))
 
   function validate() {
-    if (!form.fullName.trim()) return 'Please enter your full name.'
     const problem = passwordProblem(form.password)
     if (problem) return problem
     if (form.password !== form.confirm) return 'The two passwords don\'t match.'
@@ -45,7 +43,6 @@ export default function Register() {
     setError(null)
     setSubmitting(true)
     const { data, error: signUpError } = await signUp({
-      fullName: form.fullName.trim(),
       email: form.email.trim(),
       password: form.password,
     })
@@ -55,12 +52,12 @@ export default function Register() {
       setError(signUpError)
       return
     }
-    toast.success(`Welcome, ${data.user.full_name.split(' ')[0]}! Your account is ready.`)
+    toast.success('Welcome! Your account is ready.')
     navigate(homePathFor(data.user), { replace: true })
   }
 
   return (
-    <AuthLayout title="Create your account" subtitle="It takes less than a minute. No verification codes needed.">
+    <AuthLayout title="Create your account" subtitle="Just your email and a password — you're in straight away.">
       <FormAlert>
         {error && (
           <>
@@ -76,24 +73,6 @@ export default function Register() {
 
       <form onSubmit={handleSubmit}>
         <div className="field">
-          <label htmlFor="fullName">Full name</label>
-          <div className="input-icon">
-            <User size={16} />
-            <input
-              id="fullName"
-              className="input"
-              placeholder="Jane Doe"
-              value={form.fullName}
-              onChange={(e) => set('fullName')(e.target.value)}
-              autoComplete="name"
-              maxLength={120}
-              autoFocus
-              required
-            />
-          </div>
-        </div>
-
-        <div className="field">
           <label htmlFor="email">Email</label>
           <div className="input-icon">
             <Mail size={16} />
@@ -106,6 +85,7 @@ export default function Register() {
               onChange={(e) => set('email')(e.target.value)}
               autoComplete="email"
               maxLength={254}
+              autoFocus
               required
             />
           </div>

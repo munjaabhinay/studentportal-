@@ -34,7 +34,6 @@ export function initials(name, fallback = '?') {
 
 const auditLabels = {
   'auth.registered': 'created an account',
-  'auth.account_claimed': 'set a password for a migrated account',
   'auth.login': 'signed in',
   'auth.login_failed': 'had a failed sign-in',
   'auth.account_locked': 'was locked out after failed sign-ins',

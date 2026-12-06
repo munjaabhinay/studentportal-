@@ -39,16 +39,7 @@ export default function Login() {
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in with your email and password.">
       <FormAlert>
-        {error && (
-          <>
-            {error.message}
-            {error.code === 'password_not_set' && (
-              <div className="mt-1">
-                <Link to="/register" state={{ email }}>Set your password now →</Link>
-              </div>
-            )}
-          </>
-        )}
+        {error?.message}
       </FormAlert>
 
       <form onSubmit={handleSubmit}>

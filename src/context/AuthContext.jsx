@@ -41,8 +41,8 @@ export function AuthProvider({ children }) {
     return result
   }, [])
 
-  const signUp = useCallback(async ({ fullName, email, password }) => {
-    const result = await attempt(api.post('/auth/register', { full_name: fullName, email, password }))
+  const signUp = useCallback(async ({ email, password }) => {
+    const result = await attempt(api.post('/auth/register', { email, password }))
     if (result.data) {
       setUser(result.data.user)
       setServiceError('')

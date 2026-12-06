@@ -79,6 +79,13 @@ export async function adminUpdateUser(actor, targetId, updates, ip) {
       `SELECT ${USER_COLUMNS} FROM public.users WHERE id = $1 FOR UPDATE`,
       [targetId]
     )
+    if (updates.email) {
+      const { rows: taken } = await client.query(
+        'SELECT 1 FROM public.users WHERE lower(email) = $1 AND id <> $2',
+        [updates.email, targetId]
+      )
+      if (taken[0]) throw httpError(409, 'email_taken', 'Another account already uses this email.')
+    }
     const target = rows[0]
     if (!target) throw httpError(404, 'user_not_found', 'User not found.')
     if (updates.role === 'student') await assertNotLastAdmin(client, target, 'The last administrator cannot be demoted.')
@@ -91,7 +98,10 @@ export async function adminUpdateUser(actor, targetId, updates, ip) {
        WHERE id = $${fields.length + 1} RETURNING ${USER_COLUMNS}`,
       [...fields.map((field) => updates[field]), targetId]
     )
-    if (updates.is_active === false || updates.role !== undefined) {
+    // Changed access or sign-in email: make them sign in again (but not the
+    // admin editing their own details).
+    const accessChanged = updates.is_active === false || updates.role !== undefined || updates.email !== undefined
+    if (accessChanged && targetId !== actor.id) {
       await revokeSessions(client, targetId)
     }
     return updated[0]

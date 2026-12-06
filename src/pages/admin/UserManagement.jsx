@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, KeyRound, MoreHorizontal, Search, Trash2, Users } from 'lucide-react'
+import { Download, KeyRound, MoreHorizontal, Pencil, Search, Trash2, Users } from 'lucide-react'
 import { api } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import { useAsync } from '../../hooks/useAsync'
@@ -74,6 +74,87 @@ function SetPasswordModal({ user, onClose }) {
   )
 }
 
+function EditUserModal({ user, isSelf, onClose }) {
+  const toast = useToast()
+  const [values, setValues] = useState({
+    full_name: user.full_name,
+    email: user.email,
+    role: user.role,
+    is_active: user.is_active,
+  })
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (key, value) => setValues((v) => ({ ...v, [key]: value }))
+
+  async function save(event) {
+    event.preventDefault()
+    // Only send what actually changed.
+    const changes = Object.fromEntries(
+      Object.entries({ ...values, full_name: values.full_name.trim(), email: values.email.trim().toLowerCase() })
+        .filter(([key, value]) => value !== user[key])
+    )
+    if (Object.keys(changes).length === 0) return onClose(false)
+
+    setSaving(true)
+    try {
+      await api.patch(`/admin/users/${user.id}`, changes)
+      toast.success('User updated')
+      onClose(true)
+    } catch (err) {
+      setError(err.message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal
+      title="Edit user"
+      onClose={() => onClose(false)}
+      footer={(
+        <>
+          <button className="btn btn-secondary" onClick={() => onClose(false)}>Cancel</button>
+          <button className="btn btn-primary" form="edit-user" disabled={saving}>
+            {saving && <span className="spinner" />} Save changes
+          </button>
+        </>
+      )}
+    >
+      <form id="edit-user" onSubmit={save}>
+        <FormAlert>{error}</FormAlert>
+        <div className="field">
+          <label htmlFor="edit-name">Name</label>
+          <input id="edit-name" className="input" value={values.full_name} maxLength={120} required
+            onChange={(e) => set('full_name', e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="edit-email">Email</label>
+          <input id="edit-email" className="input" type="email" value={values.email} maxLength={254} required
+            onChange={(e) => set('email', e.target.value)} />
+        </div>
+        <div className="form-row">
+          <div className="field">
+            <label htmlFor="edit-role">Role</label>
+            <select id="edit-role" className="select" value={values.role} disabled={isSelf}
+              onChange={(e) => set('role', e.target.value)}>
+              <option value="student">Student</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="edit-status">Status</label>
+            <select id="edit-status" className="select" value={values.is_active ? 'active' : 'disabled'} disabled={isSelf}
+              onChange={(e) => set('is_active', e.target.value === 'active')}>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </select>
+          </div>
+        </div>
+        {isSelf && <p className="hint">You can't change your own role or status.</p>}
+      </form>
+    </Modal>
+  )
+}
+
 function RowMenu({ user, isSelf, onAction }) {
   // Position of the open menu (null = closed). It's fixed to the viewport so
   // the table's horizontal scroll container can't clip it.
@@ -104,6 +185,7 @@ function RowMenu({ user, isSelf, onAction }) {
   }
 
   const items = [
+    { key: 'edit', label: 'Edit details', icon: Pencil },
     { key: 'password', label: 'Set password', icon: KeyRound },
     !isSelf && { key: 'role', label: user.role === 'admin' ? 'Make student' : 'Make admin' },
     !isSelf && { key: 'status', label: user.is_active ? 'Disable account' : 'Enable account' },
@@ -149,6 +231,7 @@ export default function UserManagement() {
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(0)
   const [passwordFor, setPasswordFor] = useState(null)
+  const [editing, setEditing] = useState(null)
   const debouncedSearch = useDebounced(search.trim())
 
   // Any filter change goes back to the first page.
@@ -162,6 +245,10 @@ export default function UserManagement() {
 
   async function handleAction(action, user) {
     try {
+      if (action === 'edit') {
+        setEditing(user)
+        return
+      }
       if (action === 'password') {
         setPasswordFor(user)
         return
@@ -287,7 +374,7 @@ export default function UserManagement() {
                       {!u.is_active
                         ? <span className="badge badge-red">Disabled</span>
                         : u.needs_password
-                          ? <span className="badge badge-amber" title="Migrated account — signs up again with this email to set a password">No password</span>
+                          ? <span className="badge badge-amber" title="This account has no password yet. Use Set password, or the person can sign up with this email.">No password</span>
                           : <span className="badge badge-green">Active</span>}
                     </td>
                     <td className="muted">{formatDate(u.created_at)}</td>
@@ -309,6 +396,17 @@ export default function UserManagement() {
           </div>
         )}
       </section>
+
+      {editing && (
+        <EditUserModal
+          user={editing}
+          isSelf={editing.id === me.id}
+          onClose={(changed) => {
+            setEditing(null)
+            if (changed) reload()
+          }}
+        />
+      )}
 
       {passwordFor && (
         <SetPasswordModal

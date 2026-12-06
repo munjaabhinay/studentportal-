@@ -6,6 +6,8 @@ import {
   asyncHandler,
   httpError,
   isUuid,
+  isValidEmail,
+  normalizeEmail,
   parsePagination,
   publicUser,
   validateFullName,
@@ -58,6 +60,11 @@ export function adminRoutes() {
         throw httpError(400, 'invalid_name', 'Full name must be between 1 and 120 characters.')
       }
       updates.full_name = body.full_name.trim()
+    }
+    if (body.email !== undefined) {
+      const email = normalizeEmail(body.email)
+      if (!isValidEmail(email)) throw httpError(400, 'invalid_email', 'Please enter a valid email address.')
+      updates.email = email
     }
     if (body.role !== undefined) {
       if (!ROLES.includes(body.role)) throw httpError(400, 'invalid_role', 'Role must be admin or student.')
