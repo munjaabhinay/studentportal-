@@ -10,16 +10,13 @@
     "dev": "vite",
     "dev:api": "node --watch server/index.js",
     "start": "node server/index.js",
-    "bootstrap-admin": "node server/bootstrap-admin.js",
-    "build": "npx vite build",
-    "preview": "npx vite preview",
-    "test": "node --test",
-    "postinstall": "chmod +x node_modules/.bin/vite 2>/dev/null || true"
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test server/tests/"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "connect-pg-simple": "^10.0.0",
-    "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-session": "^1.19.0",

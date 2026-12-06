@@ -1,179 +1,130 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { KeyRound, Save } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { User, Mail, ShieldCheck, LogOut, Clock, Save } from 'lucide-react'
+import { formatDate, timeAgo } from '../lib/format'
+import { useToast } from '../components/Toast'
+import PageHeader from '../components/PageHeader'
+import Avatar from '../components/Avatar'
+import FormAlert from '../components/FormAlert'
+import PasswordInput, { passwordProblem } from '../components/PasswordInput'
 
-export default function Profile() {
-  const { user, profile, signOut, updateProfile } = useAuth()
-  const navigate = useNavigate()
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [fullName, setFullName] = useState(profile?.full_name || '')
+function ProfileForm() {
+  const { user, updateProfile } = useAuth()
+  const toast = useToast()
+  const [fullName, setFullName] = useState(user.full_name)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    setFullName(profile?.full_name || '')
-  }, [profile?.full_name])
-
-  const handleSignOut = async () => {
-    setLoading(true)
-    const result = await signOut()
-    if (result.error) {
-      setError(result.error.message || 'Unable to sign out. Please try again.')
-    } else {
-      navigate('/login')
-    }
-    setLoading(false)
-  }
-
-  const handleProfileSubmit = async (event) => {
+  async function handleSubmit(event) {
     event.preventDefault()
-    setError('')
-    setSuccess('')
     setSaving(true)
-    const result = await updateProfile(fullName.trim())
-    if (result.error) {
-      setError(result.error.message || 'Unable to update your profile.')
-    } else {
-      setSuccess('Profile updated successfully.')
-    }
+    setError('')
+    const { error: saveError } = await updateProfile(fullName.trim())
     setSaving(false)
+    if (saveError) setError(saveError.message)
+    else toast.success('Profile updated')
   }
 
   return (
-    <div className="main-content p-6">
-      <div className="page-header mb-6">
-        <h1 className="page-title">User Profile</h1>
-        <p className="page-subtitle">
-          Manage your account information and settings
-        </p>
+    <form className="card" onSubmit={handleSubmit}>
+      <div className="card-header"><h2>Personal details</h2></div>
+      <div className="card-body">
+        <FormAlert>{error}</FormAlert>
+        <div className="field">
+          <label htmlFor="fullName">Full name</label>
+          <input id="fullName" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={120} required />
+        </div>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" className="input" value={user.email} disabled />
+          <span className="hint">Your email is your sign-in name and can't be changed here.</span>
+        </div>
+        <button className="btn btn-primary" disabled={saving || fullName.trim() === user.full_name || !fullName.trim()}>
+          {saving ? <span className="spinner" /> : <Save size={16} />} Save
+        </button>
       </div>
+    </form>
+  )
+}
 
-      <div className="max-w-2xl">
-        {error && <div className="alert alert-error mb-4">{error}</div>}
-        {success && <div className="alert alert-success mb-4">{success}</div>}
+function PasswordForm() {
+  const { changePassword } = useAuth()
+  const toast = useToast()
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' })
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }))
 
-        {/* Profile Card */}
-        <div className="card mb-6">
-          <div className="card-body">
-            <div className="flex flex-col md:flex-row md:items-center gap-6">
-              <div className="flex items-center gap-4">
-                <div className="profile-avatar" style={{ width: 64, height: 64, fontSize: '1.5rem' }}>
-                  {profile?.full_name?.charAt(0) || user?.email?.charAt(0)?.toUpperCase()}
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold">{profile?.full_name || user?.email}</h2>
-                  <p className="text-muted">{user?.email}</p>
-                </div>
-              </div>
+  async function handleSubmit(event) {
+    event.preventDefault()
+    const problem = passwordProblem(form.next) || (form.next !== form.confirm ? "The new passwords don't match." : '')
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setSaving(true)
+    setError('')
+    const { error: changeError } = await changePassword(form.current, form.next)
+    setSaving(false)
+    if (changeError) {
+      setError(changeError.message)
+      return
+    }
+    setForm({ current: '', next: '', confirm: '' })
+    toast.success('Password changed. Other devices have been signed out.')
+  }
 
-              <div className="flex items-center gap-3">
-                <span className={`badge ${profile?.role === 'admin' ? 'badge-admin' : 'badge-student'}`}>
-                  {profile?.role?.toUpperCase() || 'USER'}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-6 pt-6 border-t border-border-color">
-              <div className="grid md:grid-cols-2 gap-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
-                    <User size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted">Full Name</p>
-                    <p className="font-medium">{profile?.full_name || 'Not set'}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center text-success">
-                    <Mail size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted">Email Address</p>
-                    <p className="font-medium">{user?.email}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-info/10 flex items-center justify-center text-info">
-                    <ShieldCheck size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted">Account Role</p>
-                    <p className="font-medium capitalize">{profile?.role || 'user'}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-warning/10 flex items-center justify-center text-warning">
-                    <Clock size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted">Member Since</p>
-                    <p className="font-medium">
-                      {profile?.created_at ? new Date(profile.created_at).toLocaleDateString() : 'N/A'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+  return (
+    <form className="card" onSubmit={handleSubmit}>
+      <div className="card-header"><h2>Change password</h2></div>
+      <div className="card-body">
+        <FormAlert>{error}</FormAlert>
+        <div className="field">
+          <label htmlFor="current">Current password</label>
+          <PasswordInput id="current" value={form.current} onChange={set('current')} required />
         </div>
-
-        <div className="card mb-6">
-          <div className="card-header">
-            <h3 className="font-semibold text-primary">Update profile</h3>
-          </div>
-          <div className="card-body">
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <div className="form-group">
-                <label className="form-label" htmlFor="profile-full-name">Full Name</label>
-                <input
-                  id="profile-full-name"
-                  className="form-input"
-                  type="text"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  minLength={1}
-                  maxLength={120}
-                  required
-                />
-              </div>
-              <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? <><div className="spinner" /> Saving...</> : <><Save size={18} /> Save changes</>}
-              </button>
-            </form>
-          </div>
+        <div className="field">
+          <label htmlFor="next">New password</label>
+          <PasswordInput id="next" value={form.next} onChange={set('next')} autoComplete="new-password" showStrength required />
         </div>
-
-        {/* Actions */}
-        <div className="card">
-          <div className="card-header">
-            <h3 className="font-semibold text-primary">Account Actions</h3>
-          </div>
-          <div className="card-body">
-            <button
-              onClick={handleSignOut}
-              disabled={loading}
-              className="btn btn-danger flex items-center gap-2"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <div className="spinner" />
-                  Signing out...
-                </span>
-              ) : (
-                <>
-                  <LogOut size={18} /> Sign Out
-                </>
-              )}
-            </button>
-          </div>
+        <div className="field">
+          <label htmlFor="confirm">Confirm new password</label>
+          <PasswordInput id="confirm" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
         </div>
+        <button className="btn btn-primary" disabled={saving}>
+          {saving ? <span className="spinner" /> : <KeyRound size={16} />} Update password
+        </button>
       </div>
-    </div>
+    </form>
+  )
+}
+
+export default function Profile() {
+  const { user } = useAuth()
+
+  return (
+    <>
+      <PageHeader title="Your profile" subtitle="Manage your details and password." />
+
+      <section className="card mb-2">
+        <div className="card-body row" style={{ gap: '1rem', flexWrap: 'wrap' }}>
+          <Avatar user={user} size="lg" />
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <div style={{ fontSize: '1.15rem', fontWeight: 600 }}>{user.full_name}</div>
+            <div className="muted">{user.email}</div>
+          </div>
+          <dl className="detail-list" style={{ flex: 2, minWidth: 280 }}>
+            <div><dt>Role</dt><dd style={{ textTransform: 'capitalize' }}>{user.role}</dd></div>
+            <div><dt>Member since</dt><dd>{formatDate(user.created_at)}</dd></div>
+            <div><dt>Last sign-in</dt><dd>{timeAgo(user.last_login_at)}</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <div className="grid grid-2">
+        <ProfileForm />
+        <PasswordForm />
+      </div>
+    </>
   )
 }

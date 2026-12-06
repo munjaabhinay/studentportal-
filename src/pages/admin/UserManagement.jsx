@@ -1,246 +1,324 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, KeyRound, Pencil, Trash2, UserCog } from 'lucide-react'
-import { apiRequest } from '../services/api'
+import { Download, KeyRound, MoreHorizontal, Search, Trash2, Users } from 'lucide-react'
+import { api } from '../../services/api'
+import { useAuth } from '../../context/AuthContext'
+import { useAsync } from '../../hooks/useAsync'
+import { formatDate, timeAgo } from '../../lib/format'
+import { downloadCsv } from '../../lib/csv'
+import { useConfirm } from '../../components/ConfirmDialog'
+import { useToast } from '../../components/Toast'
+import PageHeader from '../../components/PageHeader'
+import FormAlert from '../../components/FormAlert'
+import EmptyState from '../../components/EmptyState'
+import Avatar from '../../components/Avatar'
+import Modal from '../../components/Modal'
+import PasswordInput, { passwordProblem } from '../../components/PasswordInput'
+import { LoadingBlock } from '../../components/LoadingScreen'
 
-const PAGE_SIZE = 50
+const PAGE_SIZE = 20
 
-export default function RegisteredStudents() {
-  const [students, setStudents] = useState([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [activation, setActivation] = useState(null)
-  const [busyId, setBusyId] = useState('')
+function buildQuery({ search, role, status, limit, offset }) {
+  const params = new URLSearchParams({ limit, offset })
+  if (search) params.set('search', search)
+  if (role) params.set('role', role)
+  if (status) params.set('status', status)
+  return params.toString()
+}
 
+function useDebounced(value, delay = 300) {
+  const [debounced, setDebounced] = useState(value)
   useEffect(() => {
-    let active = true
-    setLoading(true)
-    setError('')
+    const timer = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return debounced
+}
 
-    const loadStudents = async () => {
-      try {
-        const { users, total: count } = await apiRequest(
-          `/admin/users?role=student&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`
-        )
-        if (active && users.length === 0 && page > 0) {
-          setPage((current) => current - 1)
-          return
-        }
-        if (active) setStudents(users)
-        if (active) setTotal(count)
-      } catch (queryError) {
-        if (active) setError(queryError.message || 'Unable to load registered students.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
+function SetPasswordModal({ user, onClose }) {
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-    void loadStudents()
-    return () => {
-      active = false
-    }
-  }, [page])
-
-  const refreshStudents = async () => {
-    const { users, total: count } = await apiRequest(
-      `/admin/users?role=student&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`
-    )
-    if (users.length === 0 && page > 0) {
-      setPage((current) => current - 1)
-      return
-    }
-    setStudents(users)
-    setTotal(count)
-  }
-
-  const changeRole = async (student) => {
-    setError('')
-    setBusyId(student.id)
+  async function save() {
+    const problem = passwordProblem(password)
+    if (problem) return setError(problem)
+    setSaving(true)
     try {
-      await apiRequest(`/admin/users/${student.id}`, {
-        method: 'PATCH',
-        body: { role: 'admin' },
-      })
-      await refreshStudents()
-    } catch (actionError) {
-      setError(actionError.message || 'Unable to update this account.')
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  const issueActivation = async (student) => {
-    setError('')
-    setActivation(null)
-    setBusyId(student.id)
-    try {
-      const result = await apiRequest(`/admin/users/${student.id}/activation`, { method: 'POST' })
-      setActivation(result)
-    } catch (actionError) {
-      setError(actionError.message || 'Unable to issue an activation code.')
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  const editName = async (student) => {
-    const nextName = window.prompt('Update student full name:', student.full_name || '')
-    if (nextName === null || nextName.trim() === student.full_name) return
-    setError('')
-    setBusyId(student.id)
-    try {
-      await apiRequest(`/admin/users/${student.id}`, {
-        method: 'PATCH',
-        body: { full_name: nextName.trim() },
-      })
-      await refreshStudents()
-    } catch (actionError) {
-      setError(actionError.message || 'Unable to update this account.')
-    } finally {
-      setBusyId('')
-    }
-  }
-
-  const deleteStudent = async (student) => {
-    if (!window.confirm(`Delete the portal account for ${student.full_name || student.email}?`)) return
-    setError('')
-    setBusyId(student.id)
-    try {
-      await apiRequest(`/admin/users/${student.id}`, { method: 'DELETE' })
-      setStudents((current) => current.filter((entry) => entry.id !== student.id))
-      setTotal((current) => Math.max(0, current - 1))
-      if (students.length === 1 && page > 0) setPage((current) => current - 1)
-      if (activation?.user?.id === student.id) setActivation(null)
-    } catch (actionError) {
-      setError(actionError.message || 'Unable to delete this account.')
-    } finally {
-      setBusyId('')
+      await api.post(`/admin/users/${user.id}/password`, { password })
+      toast.success(`Password updated for ${user.full_name}`)
+      onClose(true)
+    } catch (err) {
+      setError(err.message)
+      setSaving(false)
     }
   }
 
   return (
-    <div className="main-content p-6">
-      <header className="page-header">
-        <Link to="/admin" className="flex items-center gap-2 text-primary mb-4">
-          <ArrowLeft size={16} /> Back to administrator dashboard
-        </Link>
-        <h1 className="page-title">Registered students</h1>
-        <p className="page-subtitle">View student accounts, manage roles, and issue password setup or reset codes.</p>
-      </header>
-
-      {error && <div className="alert alert-error">{error}</div>}
-      {activation && (
-        <div className="alert alert-success my-4">
-          <p>One-time password setup/reset code for {activation.user.email}. It expires in {activation.expires_in_hours} hours. Share it through a secure channel; it will not be emailed.</p>
-          <p className="mt-2 break-all font-mono">{activation.activation_code}</p>
-          <button type="button" className="btn btn-outline btn-sm mt-2" onClick={() => setActivation(null)}>
-            Hide code
+    <Modal
+      title={`Set a new password for ${user.full_name}`}
+      onClose={() => onClose(false)}
+      footer={(
+        <>
+          <button className="btn btn-secondary" onClick={() => onClose(false)}>Cancel</button>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>
+            {saving && <span className="spinner" />} Set password
           </button>
+        </>
+      )}
+    >
+      <p className="mb-2">They'll be signed out everywhere and can sign in with the new password straight away. Share it with them in person or over a channel you trust.</p>
+      <FormAlert>{error}</FormAlert>
+      <PasswordInput id="new-password" value={password} onChange={setPassword} autoComplete="new-password" showStrength autoFocus />
+    </Modal>
+  )
+}
+
+function RowMenu({ user, isSelf, onAction }) {
+  // Position of the open menu (null = closed). It's fixed to the viewport so
+  // the table's horizontal scroll container can't clip it.
+  const [anchor, setAnchor] = useState(null)
+
+  useEffect(() => {
+    if (!anchor) return
+    const close = () => setAnchor(null)
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [anchor])
+
+  function toggle(event) {
+    event.stopPropagation()
+    if (anchor) return setAnchor(null)
+    const rect = event.currentTarget.getBoundingClientRect()
+    const openUp = rect.bottom + 180 > window.innerHeight
+    setAnchor({
+      right: window.innerWidth - rect.right,
+      ...(openUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+    })
+  }
+
+  const items = [
+    { key: 'password', label: 'Set password', icon: KeyRound },
+    !isSelf && { key: 'role', label: user.role === 'admin' ? 'Make student' : 'Make admin' },
+    !isSelf && { key: 'status', label: user.is_active ? 'Disable account' : 'Enable account' },
+    !isSelf && { key: 'delete', label: 'Delete', icon: Trash2, danger: true },
+  ].filter(Boolean)
+
+  return (
+    <>
+      <button
+        className="btn btn-ghost btn-icon"
+        aria-label={`Actions for ${user.full_name}`}
+        aria-expanded={Boolean(anchor)}
+        onClick={toggle}
+      >
+        <MoreHorizontal size={18} />
+      </button>
+      {anchor && (
+        <div className="card" role="menu" style={{ position: 'fixed', ...anchor, zIndex: 60, minWidth: 180, padding: 4, boxShadow: 'var(--shadow)' }}>
+          {items.map(({ key, label, icon: Icon, danger }) => (
+            <button
+              key={key}
+              role="menuitem"
+              className="btn btn-ghost btn-sm btn-block"
+              style={{ justifyContent: 'flex-start', color: danger ? 'var(--danger)' : undefined }}
+              onClick={() => onAction(key, user)}
+            >
+              {Icon && <Icon size={14} />} {label}
+            </button>
+          ))}
         </div>
       )}
-      {loading ? (
-        <div className="flex items-center gap-3 text-secondary">
-          <div className="spinner" />
-          Loading registered students...
+    </>
+  )
+}
+
+export default function UserManagement() {
+  const { user: me } = useAuth()
+  const confirm = useConfirm()
+  const toast = useToast()
+
+  const [search, setSearch] = useState('')
+  const [role, setRole] = useState('')
+  const [status, setStatus] = useState('')
+  const [page, setPage] = useState(0)
+  const [passwordFor, setPasswordFor] = useState(null)
+  const debouncedSearch = useDebounced(search.trim())
+
+  // Any filter change goes back to the first page.
+  useEffect(() => setPage(0), [debouncedSearch, role, status])
+
+  const filters = { search: debouncedSearch, role, status }
+  const { data, error, loading, reload } = useAsync(
+    () => api.get(`/admin/users?${buildQuery({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE })}`),
+    [debouncedSearch, role, status, page]
+  )
+
+  async function handleAction(action, user) {
+    try {
+      if (action === 'password') {
+        setPasswordFor(user)
+        return
+      }
+      if (action === 'role') {
+        const nextRole = user.role === 'admin' ? 'student' : 'admin'
+        const ok = await confirm({
+          title: nextRole === 'admin' ? 'Give admin access?' : 'Remove admin access?',
+          message: nextRole === 'admin'
+            ? `${user.full_name} will be able to manage courses and users.`
+            : `${user.full_name} will become a regular student.`,
+          confirmLabel: nextRole === 'admin' ? 'Make admin' : 'Make student',
+        })
+        if (!ok) return
+        await api.patch(`/admin/users/${user.id}`, { role: nextRole })
+        toast.success(`${user.full_name} is now ${nextRole === 'admin' ? 'an admin' : 'a student'}`)
+      }
+      if (action === 'status') {
+        if (user.is_active) {
+          const ok = await confirm({
+            title: 'Disable this account?',
+            message: `${user.full_name} will be signed out and won't be able to sign in until you enable the account again.`,
+            confirmLabel: 'Disable',
+            danger: true,
+          })
+          if (!ok) return
+        }
+        await api.patch(`/admin/users/${user.id}`, { is_active: !user.is_active })
+        toast.success(user.is_active ? 'Account disabled' : 'Account enabled')
+      }
+      if (action === 'delete') {
+        const ok = await confirm({
+          title: 'Delete this user?',
+          message: `${user.full_name} (${user.email}) and their enrollments will be removed permanently.`,
+          confirmLabel: 'Delete user',
+          danger: true,
+        })
+        if (!ok) return
+        await api.delete(`/admin/users/${user.id}`)
+        toast.success('User deleted')
+      }
+      reload()
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+
+  async function exportCsv() {
+    // Walk through every page that matches the current filters.
+    const rows = []
+    for (let offset = 0; ; offset += 100) {
+      const result = await api.get(`/admin/users?${buildQuery({ ...filters, limit: 100, offset })}`)
+      rows.push(...result.users)
+      if (rows.length >= result.total || result.users.length === 0) break
+    }
+    downloadCsv('users.csv', [
+      { label: 'Name', value: (u) => u.full_name },
+      { label: 'Email', value: (u) => u.email },
+      { label: 'Role', value: (u) => u.role },
+      { label: 'Status', value: (u) => (u.is_active ? 'active' : 'disabled') },
+      { label: 'Joined', value: (u) => u.created_at?.slice(0, 10) },
+      { label: 'Last sign-in', value: (u) => u.last_login_at?.slice(0, 10) || '' },
+    ], rows)
+  }
+
+  const users = data?.users || []
+  const total = data?.total || 0
+
+  return (
+    <>
+      <PageHeader title="Users" subtitle={data ? `${total} account${total === 1 ? '' : 's'}` : 'Manage accounts and access'}>
+        <button className="btn btn-secondary" onClick={() => exportCsv().catch((e) => toast.error(e.message))} disabled={!total}>
+          <Download size={16} /> Export CSV
+        </button>
+      </PageHeader>
+
+      <div className="toolbar">
+        <div className="input-icon">
+          <Search size={16} />
+          <input className="input" placeholder="Search by name or email…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-      ) : students.length === 0 ? (
-        <div className="card">
-          <div className="card-body text-center text-secondary">No student accounts found.</div>
-        </div>
-      ) : (
-        <>
-          <div className="card">
-            <div className="table-container">
-              <table className="table">
+        <select className="select" value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="">All roles</option>
+          <option value="student">Students</option>
+          <option value="admin">Admins</option>
+        </select>
+        <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">Any status</option>
+          <option value="active">Active</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+
+      <FormAlert>{error?.message}</FormAlert>
+
+      <section className="card">
+        {loading && !data && <LoadingBlock message="Loading users…" />}
+        {data && users.length === 0 && (
+          <EmptyState icon={Users} title="No users found">
+            {search || role || status ? 'Try a different search or filter.' : 'People who sign up will appear here.'}
+          </EmptyState>
+        )}
+        {users.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
               <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Registered</th>
-                  <th>Account</th>
-                  <th>Actions</th>
-                </tr>
+                <tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th>Last sign-in</th><th /></tr>
               </thead>
               <tbody>
-                {students.map((student) => (
-                  <tr key={student.id}>
-                    <td>{student.full_name || 'Name not provided'}</td>
-                    <td>{student.email || 'Email unavailable'}</td>
+                {users.map((u) => (
+                  <tr key={u.id} style={{ opacity: loading ? 0.6 : 1 }}>
                     <td>
-                      {student.created_at
-                        ? new Date(student.created_at).toLocaleDateString()
-                        : 'Unknown'}
-                    </td>
-                    <td>{student.needs_activation ? 'Password setup needed' : 'Active'}</td>
-                    <td>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          disabled={busyId === student.id}
-                          onClick={() => void editName(student)}
-                        >
-                          <Pencil size={15} /> Edit name
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          disabled={busyId === student.id}
-                          onClick={() => void issueActivation(student)}
-                        >
-                          <KeyRound size={15} /> Setup/reset code
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          disabled={busyId === student.id}
-                          onClick={() => void changeRole(student)}
-                        >
-                          <UserCog size={15} /> Promote
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          disabled={busyId === student.id}
-                          onClick={() => void deleteStudent(student)}
-                        >
-                          <Trash2 size={15} /> Delete
-                        </button>
+                      <div className="user-cell">
+                        <Avatar user={u} />
+                        <div>
+                          <div>{u.full_name}{u.id === me.id && <span className="muted small"> (you)</span>}</div>
+                          <div className="muted">{u.email}</div>
+                        </div>
                       </div>
                     </td>
+                    <td><span className={`badge ${u.role === 'admin' ? 'badge-brand' : ''}`}>{u.role}</span></td>
+                    <td>
+                      {!u.is_active
+                        ? <span className="badge badge-red">Disabled</span>
+                        : u.needs_password
+                          ? <span className="badge badge-amber" title="Migrated account — signs up again with this email to set a password">No password</span>
+                          : <span className="badge badge-green">Active</span>}
+                    </td>
+                    <td className="muted">{formatDate(u.created_at)}</td>
+                    <td className="muted">{u.last_login_at ? timeAgo(u.last_login_at) : 'Never'}</td>
+                    <td className="actions"><RowMenu user={u} isSelf={u.id === me.id} onAction={handleAction} /></td>
                   </tr>
                 ))}
               </tbody>
-              </table>
+            </table>
+          </div>
+        )}
+        {total > PAGE_SIZE && (
+          <div className="pagination">
+            <span>{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total}</span>
+            <div className="row">
+              <button className="btn btn-secondary btn-sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
+              <button className="btn btn-secondary btn-sm" disabled={(page + 1) * PAGE_SIZE >= total} onClick={() => setPage((p) => p + 1)}>Next</button>
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <span className="text-sm text-secondary">
-              Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                disabled={page === 0}
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                disabled={(page + 1) * PAGE_SIZE >= total}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </>
+        )}
+      </section>
+
+      {passwordFor && (
+        <SetPasswordModal
+          user={passwordFor}
+          onClose={(changed) => {
+            setPasswordFor(null)
+            if (changed) reload()
+          }}
+        />
       )}
-    </div>
+    </>
   )
 }

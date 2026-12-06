@@ -152,6 +152,7 @@ button { font: inherit; }
 .card-header h2 { font-size: 1rem; font-weight: 600; }
 .card-body { padding: 1.25rem; }
 .card + .card { margin-top: 1.25rem; }
+.grid > .card + .card { margin-top: 0; }
 
 .grid { display: grid; gap: 1.25rem; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }

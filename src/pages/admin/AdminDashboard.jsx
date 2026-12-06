@@ -1,76 +1,92 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { BookOpen, Users, ArrowRight } from 'lucide-react'
-import { apiRequest } from '../services/api'
+import { Link } from 'react-router-dom'
+import { Activity, ArrowRight, BookOpen, GraduationCap, ShieldCheck, UserX, Users } from 'lucide-react'
+import { api } from '../../services/api'
+import { useAsync } from '../../hooks/useAsync'
+import PageHeader from '../../components/PageHeader'
+import FormAlert from '../../components/FormAlert'
+import EmptyState from '../../components/EmptyState'
+import ActivityFeed from '../../components/ActivityFeed'
+import { LoadingBlock } from '../../components/LoadingScreen'
 
-export default function AdminDashboard() {
-  const location = useLocation()
-  const [stats, setStats] = useState({ courses: 0, students: 0 })
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-
-    const loadStats = async () => {
-      try {
-        const result = await apiRequest('/admin/stats')
-        if (active) {
-          setStats(result)
-        }
-      } catch (loadError) {
-        if (active) setError(loadError.message || 'Unable to load administrator dashboard.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    void loadStats()
-    return () => {
-      active = false
-    }
-  }, [])
-
+function Stat({ icon: Icon, tone = '', value, label }) {
   return (
-    <div className="main-content p-6">
-      {location.state?.success && (
-        <div className="alert alert-success">{location.state.success}</div>
-      )}
-      <header className="page-header">
-        <h1 className="page-title">Administrator dashboard</h1>
-        <p className="page-subtitle">Manage portal courses and review registered students.</p>
-      </header>
-
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {loading ? (
-        <div className="flex items-center gap-3 text-secondary">
-          <div className="spinner" />
-          Loading administrator data...
-        </div>
-      ) : (
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="stat-icon text-primary"><BookOpen size={32} /></div>
-            <div className="stat-label">Courses</div>
-            <div className="stat-value">{stats.courses}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon text-success"><Users size={32} /></div>
-            <div className="stat-label">Registered students</div>
-            <div className="stat-value">{stats.students}</div>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col sm:flex-row gap-3 mt-6">
-        <Link to="/courses" className="btn btn-outline">
-          <BookOpen size={18} /> Manage courses <ArrowRight size={16} />
-        </Link>
-        <Link to="/admin/students" className="btn btn-primary">
-          <Users size={18} /> View registered students <ArrowRight size={16} />
-        </Link>
+    <div className="card stat">
+      <div className={`stat-icon ${tone}`}><Icon size={22} /></div>
+      <div>
+        <div className="stat-value">{value ?? '—'}</div>
+        <div className="stat-label">{label}</div>
       </div>
     </div>
+  )
+}
+
+export default function AdminDashboard() {
+  const stats = useAsync(() => api.get('/admin/stats'))
+  const activity = useAsync(() => api.get('/admin/audit-logs?limit=8').then((r) => r.logs))
+  const courses = useAsync(() => api.get('/courses').then((r) => r.courses))
+
+  const popular = [...(courses.data || [])]
+    .sort((a, b) => b.enrolled_count - a.enrolled_count)
+    .slice(0, 5)
+  const s = stats.data || {}
+
+  return (
+    <>
+      <PageHeader title="Overview" subtitle="How the portal is doing right now.">
+        <Link to="/courses/new" className="btn btn-primary"><BookOpen size={16} /> New course</Link>
+      </PageHeader>
+
+      <FormAlert>{stats.error?.message}</FormAlert>
+
+      <div className="stats">
+        <Stat icon={BookOpen} value={s.courses} label="Courses" />
+        <Stat icon={GraduationCap} tone="green" value={s.students} label="Students" />
+        <Stat icon={Users} tone="amber" value={s.enrollments} label="Enrollments" />
+        <Stat icon={Activity} value={s.active_last_7_days} label="Active this week" />
+        <Stat icon={ShieldCheck} value={s.admins} label="Administrators" />
+        <Stat icon={UserX} tone="red" value={s.disabled} label="Disabled accounts" />
+      </div>
+
+      <div className="grid grid-2">
+        <section className="card">
+          <div className="card-header">
+            <h2>Most popular courses</h2>
+            <Link to="/courses" className="small">All courses</Link>
+          </div>
+          {courses.loading && !courses.data && <LoadingBlock />}
+          {courses.data?.length === 0 && <EmptyState icon={BookOpen} title="No courses yet" />}
+          {popular.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Course</th><th>Enrolled</th><th /></tr></thead>
+                <tbody>
+                  {popular.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.course_name}</td>
+                      <td>{c.enrolled_count}{c.capacity ? ` / ${c.capacity}` : ''}</td>
+                      <td className="actions">
+                        <Link to={`/courses/${c.id}`} className="btn btn-ghost btn-sm"><ArrowRight size={15} /></Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <h2>Recent activity</h2>
+            <Link to="/admin/activity" className="small">View all</Link>
+          </div>
+          <div className="card-body" style={{ paddingTop: 0, paddingBottom: 0 }}>
+            {activity.loading && !activity.data && <LoadingBlock />}
+            {activity.data?.length === 0 && <EmptyState icon={Activity} title="Nothing yet" />}
+            {activity.data?.length > 0 && <ActivityFeed logs={activity.data} />}
+          </div>
+        </section>
+      </div>
+    </>
   )
 }

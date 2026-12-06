@@ -1,200 +1,98 @@
-import { useState, useEffect } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
+import { ArrowRight, BookOpen, CheckCircle2, Clock, Sparkles } from 'lucide-react'
+import { api } from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import { apiRequest } from '../services/api'
-import {
-  LayoutDashboard,
-  BookOpen,
-  Clock,
-  ArrowRight,
-  Plus,
-  User,
-} from 'lucide-react'
+import { useAsync } from '../hooks/useAsync'
+import PageHeader from '../components/PageHeader'
+import EmptyState from '../components/EmptyState'
+import FormAlert from '../components/FormAlert'
+import CourseCard from '../components/CourseCard'
+import { LoadingBlock } from '../components/LoadingScreen'
+
+function greeting() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
 
 export default function Dashboard() {
-  const { user, profile, isAdmin } = useAuth()
-  const location = useLocation()
-  const [stats, setStats] = useState({
-    totalCourses: 0,
-    recentCourses: 0,
-  })
-  const [recentCourses, setRecentCourses] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { user, isAdmin } = useAuth()
+  const { data: courses, setData, error, loading } = useAsync(() => api.get('/courses').then((r) => r.courses))
 
-  useEffect(() => {
-    fetchDashboardData()
-  }, [])
+  // Admins have their own overview page.
+  if (isAdmin) return <Navigate to="/admin" replace />
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true)
-      setError('')
-
-      const { courses } = await apiRequest('/courses')
-      const coursesData = courses.slice(0, 5)
-
-      setStats({
-        totalCourses: courses.length,
-        recentCourses: coursesData.length,
-      })
-      setRecentCourses(coursesData)
-    } catch (err) {
-      setError(err.message || 'Failed to load dashboard data')
-      console.error('Dashboard error:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const statCards = [
-    {
-      label: 'Total Courses',
-      value: stats.totalCourses,
-      icon: BookOpen,
-      color: 'text-primary',
-    },
-    {
-      label: 'Recent Courses',
-      value: stats.recentCourses,
-      icon: Clock,
-      color: 'text-success',
-    },
-  ]
-
-  if (loading) {
-    return (
-      <div className="main-content p-6 flex items-center justify-center h-full">
-        <div className="flex flex-col items-center gap-4">
-          <div className="spinner" />
-          <p className="text-secondary">Loading dashboard...</p>
-        </div>
-      </div>
-    )
-  }
+  const mine = (courses || []).filter((c) => c.is_enrolled)
+  const suggestions = (courses || [])
+    .filter((c) => !c.is_enrolled && !(c.capacity && c.enrolled_count >= c.capacity))
+    .slice(0, 3)
+  const replaceCourse = (updated) => setData((list) => list.map((c) => (c.id === updated.id ? updated : c)))
 
   return (
-    <div className="main-content p-6">
-      {location.state?.success && (
-        <div className="alert alert-success">{location.state.success}</div>
-      )}
-      {/* Page Header */}
-      <div className="page-header">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div>
-            <h1 className="page-title">Dashboard</h1>
-            <p className="page-subtitle">
-              Welcome back, {profile?.full_name || user?.email}!
-            </p>
-          </div>
-          {isAdmin && (
-            <div className="flex gap-3">
-              <Link to="/courses/add" className="btn btn-primary">
-                <LayoutDashboard size={18} /> Add Course
-              </Link>
+    <>
+      <PageHeader
+        title={`${greeting()}, ${user.full_name.split(' ')[0]}`}
+        subtitle="Here's what's happening with your learning."
+      >
+        <Link to="/courses" className="btn btn-primary">Browse courses <ArrowRight size={16} /></Link>
+      </PageHeader>
+
+      <FormAlert>{error?.message}</FormAlert>
+      {loading && !courses && <LoadingBlock message="Loading your dashboard…" />}
+
+      {courses && (
+        <>
+          <div className="stats">
+            <div className="card stat">
+              <div className="stat-icon green"><CheckCircle2 size={22} /></div>
+              <div><div className="stat-value">{mine.length}</div><div className="stat-label">Courses enrolled</div></div>
             </div>
-          )}
-        </div>
-      </div>
-
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {/* Stats Grid */}
-      <div className="stats-grid mb-6">
-        {statCards.map((stat) => (
-          <div key={stat.label} className="stat-card">
-            <div className={`stat-icon ${stat.color}`}>
-              <stat.icon size={32} />
+            <div className="card stat">
+              <div className="stat-icon"><BookOpen size={22} /></div>
+              <div><div className="stat-value">{courses.length}</div><div className="stat-label">Courses available</div></div>
             </div>
-            <div className="stat-label">{stat.label}</div>
-            <div className="stat-value">{stat.value}</div>
+            <div className="card stat">
+              <div className="stat-icon amber"><Clock size={22} /></div>
+              <div>
+                <div className="stat-value">{courses.length - mine.length}</div>
+                <div className="stat-label">Still to explore</div>
+              </div>
+            </div>
           </div>
-        ))}
-      </div>
 
-      {/* Quick Actions */}
-      <div className="mb-6">
-        <h3 className="font-semibold text-primary mb-4">Quick Actions</h3>
-        <div className="grid md:grid-cols-3 gap-4">
-          <Link
-            to="/courses"
-            className="btn btn-outline flex items-center justify-center gap-2 py-4"
-          >
-            <BookOpen size={20} /> View All Courses
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/courses/add"
-              className="btn btn-primary flex items-center justify-center gap-2 py-4"
-            >
-              <Plus size={20} /> Add New Course
-            </Link>
-          )}
-          <Link
-            to="/profile"
-            className="btn btn-outline flex items-center justify-center gap-2 py-4"
-          >
-            <User size={20} /> My Profile
-          </Link>
-        </div>
-      </div>
-
-      {/* Recent Courses */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="font-semibold text-primary">Recent Courses</h2>
-        </div>
-        <div className="card-body">
-          {recentCourses.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-secondary">No courses available yet.</p>
-              {isAdmin && (
-                <Link to="/courses/add" className="mt-4 btn btn-primary btn-sm">
-                  Add Your First Course
-                </Link>
-              )}
+          <div className="spread mb-2">
+            <h2 style={{ fontSize: '1.1rem' }}>My courses</h2>
+            {mine.length > 0 && <Link to="/courses" className="small">See all courses</Link>}
+          </div>
+          {mine.length === 0 ? (
+            <div className="card mb-2">
+              <EmptyState
+                icon={BookOpen}
+                title="You haven't enrolled in anything yet"
+                action={<Link to="/courses" className="btn btn-primary">Find a course</Link>}
+              >
+                Pick a course from the catalogue to get started.
+              </EmptyState>
             </div>
           ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Course Name</th>
-                    <th>Trainer</th>
-                    <th>Duration</th>
-                    <th>Created</th>
-                    {isAdmin && (
-                      <th className="text-right">Action</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentCourses.map((course) => (
-                    <tr key={course.id}>
-                      <td className="font-medium">{course.course_name}</td>
-                      <td>{course.trainer_name}</td>
-                      <td>{course.duration}</td>
-                      <td className="text-sm text-muted">
-                        {new Date(course.created_at).toLocaleDateString()}
-                      </td>
-                      {isAdmin && (
-                        <td className="text-right">
-                          <Link
-                            to={`/courses/${course.id}/edit`}
-                            className="btn btn-outline btn-sm"
-                          >
-                            <ArrowRight size={16} /> View
-                          </Link>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="course-grid mb-2">
+              {mine.map((course) => <CourseCard key={course.id} course={course} onChange={replaceCourse} />)}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+
+          {suggestions.length > 0 && (
+            <>
+              <h2 className="row mt-2 mb-2" style={{ fontSize: '1.1rem' }}>
+                <Sparkles size={18} /> You might like
+              </h2>
+              <div className="course-grid">
+                {suggestions.map((course) => <CourseCard key={course.id} course={course} onChange={replaceCourse} />)}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </>
   )
 }
