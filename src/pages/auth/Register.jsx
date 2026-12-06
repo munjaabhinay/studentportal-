@@ -1,142 +1,142 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { ArrowRight, Mail, User } from 'lucide-react'
 import { homePathFor, useAuth } from '../../context/AuthContext'
+import AuthLayout from '../../components/AuthLayout'
 import PasswordInput, { passwordProblem } from '../../components/PasswordInput'
 import FormAlert from '../../components/FormAlert'
+import { useToast } from '../../components/Toast'
 
 export default function Register() {
   const { signUp } = useAuth()
+  const toast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
+
   const [form, setForm] = useState({
     fullName: '',
     email: location.state?.email || '',
     password: '',
-    confirmPassword: '',
+    confirm: '',
   })
   const [error, setError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const update = (field) => (value) => setForm((current) => ({ ...current, [field]: value }))
+  const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }))
 
-  const handleSubmit = async (event) => {
+  function validate() {
+    if (!form.fullName.trim()) return 'Please enter your full name.'
+    const problem = passwordProblem(form.password)
+    if (problem) return problem
+    if (form.password !== form.confirm) return 'The two passwords don\'t match.'
+    return ''
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault()
     if (submitting) return
-    setError(null)
 
-    const fullName = form.fullName.trim()
-    const email = form.email.trim()
-    const problem = !fullName
-      ? 'Please enter your full name.'
-      : passwordProblem(form.password) ||
-        (form.password !== form.confirmPassword ? 'Passwords do not match.' : '')
+    const problem = validate()
     if (problem) {
       setError({ message: problem })
       return
     }
 
+    setError(null)
     setSubmitting(true)
-    const { data, error: signUpError } = await signUp({ fullName, email, password: form.password })
+    const { data, error: signUpError } = await signUp({
+      fullName: form.fullName.trim(),
+      email: form.email.trim(),
+      password: form.password,
+    })
     setSubmitting(false)
 
     if (signUpError) {
       setError(signUpError)
       return
     }
-    navigate(homePathFor(data.user), { replace: true, state: { success: 'Welcome! Your account is ready.' } })
+    toast.success(`Welcome, ${data.user.full_name.split(' ')[0]}! Your account is ready.`)
+    navigate(homePathFor(data.user), { replace: true })
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="login-header">
-          <div className="login-brand">🎓 CoursePortal</div>
-          <p className="login-description">Create your student account.</p>
-        </div>
+    <AuthLayout title="Create your account" subtitle="It takes less than a minute. No verification codes needed.">
+      <FormAlert>
+        {error && (
+          <>
+            {error.message}
+            {error.code === 'email_taken' && (
+              <div className="mt-1">
+                <Link to="/login" state={{ email: form.email }}>Go to sign in →</Link>
+              </div>
+            )}
+          </>
+        )}
+      </FormAlert>
 
-        <FormAlert>
-          {error && (
-            <>
-              <p>{error.message}</p>
-              {error.code === 'email_taken' && (
-                <p className="mt-2">
-                  <Link to="/login" state={{ email: form.email }} className="font-medium">Go to sign in →</Link>
-                </p>
-              )}
-            </>
-          )}
-        </FormAlert>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="form-group">
-            <label className="form-label" htmlFor="register-name">Full name</label>
+      <form onSubmit={handleSubmit}>
+        <div className="field">
+          <label htmlFor="fullName">Full name</label>
+          <div className="input-icon">
+            <User size={16} />
             <input
-              id="register-name"
-              className="form-input"
-              type="text"
-              placeholder="Your full name"
+              id="fullName"
+              className="input"
+              placeholder="Jane Doe"
               value={form.fullName}
-              onChange={(event) => update('fullName')(event.target.value)}
+              onChange={(e) => set('fullName')(e.target.value)}
               autoComplete="name"
               maxLength={120}
               autoFocus
               required
             />
           </div>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="register-email">Email address</label>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <div className="input-icon">
+            <Mail size={16} />
             <input
-              id="register-email"
-              className="form-input"
+              id="email"
+              className="input"
               type="email"
               placeholder="you@example.com"
               value={form.email}
-              onChange={(event) => update('email')(event.target.value)}
+              onChange={(e) => set('email')(e.target.value)}
               autoComplete="email"
               maxLength={254}
               required
             />
           </div>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="register-password">Password</label>
-            <PasswordInput
-              id="register-password"
-              value={form.password}
-              onChange={update('password')}
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
-              minLength={8}
-              required
-            />
-            <p className="hint">8–72 characters, including at least one letter and one number.</p>
-          </div>
+        <div className="field">
+          <label htmlFor="password">Password</label>
+          <PasswordInput
+            id="password"
+            value={form.password}
+            onChange={set('password')}
+            autoComplete="new-password"
+            showStrength
+            required
+          />
+          <span className="hint">At least 8 characters, with a letter and a number.</span>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="register-confirm">Confirm password</label>
-            <PasswordInput
-              id="register-confirm"
-              value={form.confirmPassword}
-              onChange={update('confirmPassword')}
-              autoComplete="new-password"
-              placeholder="Re-enter your password"
-              required
-            />
-          </div>
+        <div className="field">
+          <label htmlFor="confirm">Confirm password</label>
+          <PasswordInput id="confirm" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" required />
+        </div>
 
-          <button type="submit" className="btn btn-primary btn-block w-full" disabled={submitting}>
-            {submitting
-              ? <><div className="spinner" /> Creating account...</>
-              : <>Create account <ChevronRight size={16} /></>}
-          </button>
-        </form>
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+          {submitting ? <><span className="spinner" /> Creating account…</> : <>Create account <ArrowRight size={16} /></>}
+        </button>
+      </form>
 
-        <p className="mt-6 text-center text-sm text-secondary">
-          Already have an account? <Link to="/login" className="font-medium">Sign in</Link>
-        </p>
-      </div>
-    </div>
+      <p className="auth-switch">
+        Already registered? <Link to="/login">Sign in</Link>
+      </p>
+    </AuthLayout>
   )
 }

@@ -1,10 +1,18 @@
-export default function LoadingScreen({ message = 'Loading...' }) {
+export default function LoadingScreen({ message = 'Loading…' }) {
   return (
-    <div className="min-h-screen flex items-center justify-center" role="status">
-      <div className="flex items-center gap-3 text-secondary">
-        <div className="spinner" />
+    <div className="center-screen" role="status">
+      <div className="row muted">
+        <span className="spinner lg" />
         {message}
       </div>
+    </div>
+  )
+}
+
+export function LoadingBlock({ message = 'Loading…' }) {
+  return (
+    <div className="loading-block" role="status">
+      <span className="spinner" /> {message}
     </div>
   )
 }

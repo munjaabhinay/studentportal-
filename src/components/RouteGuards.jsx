@@ -1,17 +1,19 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { homePathFor, useAuth } from '../context/AuthContext'
+import { ShieldAlert } from 'lucide-react'
 import LoadingScreen from './LoadingScreen'
+import EmptyState from './EmptyState'
 
 function ServiceUnavailable({ message }) {
   return (
-    <div className="min-h-screen flex items-center justify-center p-6">
+    <div className="center-screen">
       <div className="card" style={{ maxWidth: '32rem' }}>
-        <div className="card-body text-center">
-          <h1 className="text-xl font-semibold text-danger mb-2">Portal service unavailable</h1>
-          <p className="text-secondary mb-4">{message}</p>
-          <div className="flex gap-2 justify-center">
-            <button className="btn btn-outline" onClick={() => window.location.reload()}>Try again</button>
-            <a className="btn btn-outline" href="/api/health" target="_blank" rel="noreferrer">Check status</a>
+        <div className="card-body">
+          <h1 className="mb-2" style={{ fontSize: '1.2rem' }}>The portal can't reach its server</h1>
+          <p className="muted mb-2">{message}</p>
+          <div className="row">
+            <button className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>
+            <a className="btn btn-secondary" href="/api/health" target="_blank" rel="noreferrer">Check status</a>
           </div>
         </div>
       </div>
@@ -24,7 +26,7 @@ export function ProtectedRoute({ children }) {
   const { user, loading, serviceError } = useAuth()
   const location = useLocation()
 
-  if (loading) return <LoadingScreen message="Loading your account..." />
+  if (loading) return <LoadingScreen message="Loading your account…" />
   if (!user && serviceError) return <ServiceUnavailable message={serviceError} />
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   return children
@@ -35,13 +37,10 @@ export function AdminRoute({ children }) {
   const { isAdmin } = useAuth()
   if (!isAdmin) {
     return (
-      <div className="p-6">
-        <div className="card">
-          <div className="card-body text-center">
-            <h1 className="text-xl font-semibold text-danger mb-2">Access denied</h1>
-            <p className="text-secondary">This page is available to administrators only.</p>
-          </div>
-        </div>
+      <div className="card">
+        <EmptyState icon={ShieldAlert} title="Administrators only">
+          You don't have permission to view this page.
+        </EmptyState>
       </div>
     )
   }

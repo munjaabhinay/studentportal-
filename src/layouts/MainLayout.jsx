@@ -1,148 +1,94 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  LayoutDashboard,
-  BookOpen,
-  User,
-  LogOut,
-  Menu,
-  ChevronRight,
+  BookOpen, GraduationCap, History, LayoutDashboard, LogOut, Menu, Moon, Sun, User, Users,
 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../hooks/useTheme'
+import Avatar from '../components/Avatar'
+
+const studentLinks = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/courses', label: 'Courses', icon: BookOpen },
+]
+
+const adminLinks = [
+  { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/courses', label: 'Courses', icon: BookOpen },
+  { to: '/admin/users', label: 'Users', icon: Users },
+  { to: '/admin/activity', label: 'Activity log', icon: History },
+]
 
 export default function MainLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [signOutError, setSignOutError] = useState('')
-  const { user, profile, isAdmin, signOut } = useAuth()
+  const { user, isAdmin, signOut } = useAuth()
+  const { theme, toggle } = useTheme()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
 
-  const handleSignOut = async () => {
-    setSignOutError('')
-    const result = await signOut()
-    if (result.error) {
-      setSignOutError(result.error.message || 'Unable to sign out. Please try again.')
-      return
-    }
-    navigate('/login')
+  // Close the mobile menu whenever the page changes.
+  useEffect(() => setMenuOpen(false), [location.pathname])
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/login', { replace: true })
   }
 
-  const navItems = [
-    { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-    { name: 'Courses', icon: BookOpen, path: '/courses' },
-    ...(isAdmin
-      ? [
-          { name: 'Admin', icon: LayoutDashboard, path: '/admin' },
-          { name: 'Students', icon: User, path: '/admin/students' },
-        ]
-      : []),
-    { name: 'Profile', icon: User, path: '/profile' },
-  ]
+  const links = isAdmin ? adminLinks : studentLinks
 
   return (
-    <div className="flex flex-col h-screen">
-      {/* Navbar */}
-      <nav className="navbar">
-        <div className="navbar-left flex items-center gap-4">
-          <button
-            className="flex items-center gap-2 text-secondary hover:text-primary"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            aria-label="Toggle sidebar"
-          >
-            <Menu size={20} />
-            <span className="hidden sm:inline font-semibold text-primary">
-              Navigation
-            </span>
-          </button>
-          <Link to="/" className="font-bold text-xl text-primary">
-            CoursePortal
-          </Link>
+    <div className="shell">
+      <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
+        <div className="sidebar-brand">
+          <span className="logo"><GraduationCap size={18} /></span>
+          CoursePortal
         </div>
 
-        <div className="navbar-right flex items-center gap-4">
-          {user && (
-            <div className="flex items-center gap-3">
-              <div className="profile-card hidden sm:flex">
-                <div className="profile-info">
-                  <div className="profile-avatar">
-                    {profile?.full_name?.charAt(0) || user.email?.charAt(0)}
-                  </div>
-                  <div className="profile-details">
-                    <div className="profile-name">
-                      {profile?.full_name || user.email}
-                    </div>
-                    <div className="profile-email">{user.email}</div>
-                  </div>
-                </div>
-              </div>
-              <button
-                className="btn btn-outline btn-sm"
-                onClick={handleSignOut}
-              >
-                <LogOut size={16} /> Logout
-              </button>
-            </div>
-          )}
-        </div>
-      </nav>
+        <nav>
+          <div className="nav-section">{isAdmin ? 'Administration' : 'Learning'}</div>
+          {links.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className="nav-link">
+              <Icon size={18} /> {label}
+            </NavLink>
+          ))}
+          <div className="nav-section">Account</div>
+          <NavLink to="/profile" className="nav-link">
+            <User size={18} /> Profile
+          </NavLink>
+        </nav>
 
-      {/* Main content area */}
-      <div className="main-layout flex flex-1 overflow-hidden">
-        {/* Sidebar */}
-        <aside
-          className={`sidebar ${
-            sidebarOpen ? 'open' : ''
-          } hidden sm:flex flex-col`}
-        >
-          <div className="sidebar-header">
-            <div className="sidebar-brand">
-              <BookOpen size={24} className="text-primary" />
-              <span>CoursePortal</span>
-            </div>
+        <div className="sidebar-user">
+          <Avatar user={user} />
+          <div className="details">
+            <div className="name">{user.full_name}</div>
+            <div className="email">{user.email}</div>
           </div>
-          <nav className="sidebar-nav">
-            {navItems.map((item) => {
-              return (
-                <NavLink
-                  key={item.name}
-                  to={item.path}
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) =>
-                    `sidebar-nav-item ${isActive ? 'active' : ''} flex items-center gap-3`
-                  }
-                >
-                  <item.icon size={18} />
-                  {item.name}
-                  <ChevronRight size={14} className="ml-auto text-muted" />
-                </NavLink>
-              )
-            })}
-          </nav>
-          <div className="sidebar-footer">
-            <div className="profile-info">
-              <div className="profile-avatar">
-                {profile?.full_name?.charAt(0) || user.email?.charAt(0)}
-              </div>
-              <div className="profile-details">
-                <div className="profile-name">
-                  {profile?.full_name || user.email}
-                </div>
-                <div className="profile-email text-xs opacity-75">
-                  {user.email}
-                </div>
-              </div>
-            </div>
+          <button className="btn btn-ghost btn-icon" onClick={handleSignOut} title="Sign out" style={{ color: '#94a3b8' }}>
+            <LogOut size={18} />
+          </button>
+        </div>
+      </aside>
+      <div className={`backdrop ${menuOpen ? 'open' : ''}`} onClick={() => setMenuOpen(false)} />
+
+      <div className="main">
+        <header className="topbar">
+          <button className="btn btn-ghost btn-icon menu-button" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+            <Menu size={20} />
+          </button>
+          <div className="topbar-actions">
+            <span className={`badge ${isAdmin ? 'badge-brand' : 'badge-green'}`}>{user.role}</span>
             <button
-              className="btn btn-outline btn-block mt-3 text-sm"
-              onClick={handleSignOut}
+              className="btn btn-ghost btn-icon"
+              onClick={toggle}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
             >
-              <LogOut size={16} /> Sign Out
+              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
           </div>
-        </aside>
+        </header>
 
-        {/* Page content - child routes render here via Outlet */}
-        <main className="main-content w-full">
-          {signOutError && <div className="alert alert-error m-4">{signOutError}</div>}
+        <main className="content">
           <Outlet />
         </main>
       </div>

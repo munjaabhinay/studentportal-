@@ -1,247 +1,122 @@
-import { useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BookOpen, Plus, Search } from 'lucide-react'
+import { api } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
-import { apiRequest } from '../../services/api'
-import { Trash2, Edit3, Plus, Search } from 'lucide-react'
+import { useAsync } from '../../hooks/useAsync'
+import PageHeader from '../../components/PageHeader'
+import CourseCard from '../../components/CourseCard'
+import EmptyState from '../../components/EmptyState'
+import FormAlert from '../../components/FormAlert'
+import { LoadingBlock } from '../../components/LoadingScreen'
+
+const SORTS = {
+  newest: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+  name: (a, b) => a.course_name.localeCompare(b.course_name),
+  popular: (a, b) => b.enrolled_count - a.enrolled_count,
+}
 
 export default function CourseListing() {
-  const { isAdmin } = useAuth()
-  const [courses, setCourses] = useState([])
-  const [filteredCourses, setFilteredCourses] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [deletingId, setDeletingId] = useState(null)
-  const [searchText, setSearchText] = useState('')
-  const [durationFilter, setDurationFilter] = useState('all')
+  const { isAdmin, isStudent } = useAuth()
+  const { data: courses, setData, error, loading } = useAsync(() => api.get('/courses').then((r) => r.courses))
 
-  useEffect(() => {
-    fetchCourses()
-  }, [])
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [level, setLevel] = useState('')
+  const [sort, setSort] = useState('newest')
+  const [mineOnly, setMineOnly] = useState(false)
 
-  const fetchCourses = async () => {
-    try {
-      setLoading(true)
-      setError('')
+  const categories = useMemo(
+    () => [...new Set((courses || []).map((c) => c.category).filter(Boolean))].sort(),
+    [courses]
+  )
 
-      const { courses } = await apiRequest('/courses')
-      setCourses(courses)
-      setFilteredCourses(courses)
-    } catch (err) {
-      setError(err.message || 'Failed to load courses')
-      console.error('Course listing error:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return (courses || [])
+      .filter((c) => !term || [c.course_name, c.trainer_name, c.category, c.description]
+        .some((text) => text?.toLowerCase().includes(term)))
+      .filter((c) => !category || c.category === category)
+      .filter((c) => !level || c.level === level)
+      .filter((c) => !mineOnly || c.is_enrolled)
+      .sort(SORTS[sort])
+  }, [courses, search, category, level, mineOnly, sort])
 
-  // Filter courses based on search text and duration filter
-  useEffect(() => {
-    let filtered = courses
+  const replaceCourse = (updated) =>
+    setData((list) => list.map((c) => (c.id === updated.id ? updated : c)))
 
-    // Apply search filter
-    if (searchText.trim()) {
-      const searchLower = searchText.toLowerCase().trim()
-      filtered = filtered.filter(
-        (course) =>
-          course.course_name.toLowerCase().includes(searchLower) ||
-          course.trainer_name.toLowerCase().includes(searchLower)
-      )
-    }
-
-    // Apply duration filter
-    if (durationFilter !== 'all') {
-      filtered = filtered.filter(
-        (course) => course.duration.toLowerCase() === durationFilter.toLowerCase()
-      )
-    }
-
-    setFilteredCourses(filtered)
-  }, [courses, searchText, durationFilter])
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this course?')) {
-      return
-    }
-
-    setDeletingId(id)
-    try {
-      await apiRequest(`/courses/${id}`, { method: 'DELETE' })
-
-      setCourses((prev) => prev.filter((c) => c.id !== id))
-      setFilteredCourses((prev) => prev.filter((c) => c.id !== id))
-      setDeletingId(null)
-    } catch (err) {
-      setError(err.message || 'Failed to delete course')
-      setDeletingId(null)
-      console.error('Delete error:', err)
-    }
-  }
-
-  // Get unique duration values for filter dropdown
-  const durations = [
-    ...new Set(courses.map((c) => c.duration).filter(Boolean)),
-  ].sort()
-
-  if (loading) {
-    return (
-      <div className="main-content p-6 flex items-center justify-center h-full">
-        <div className="flex flex-col items-center gap-4">
-          <div className="spinner" />
-          <p className="text-secondary">Loading courses...</p>
-        </div>
-      </div>
-    )
-  }
+  const filtersActive = search || category || level || mineOnly
 
   return (
-    <div className="main-content p-6">
-      {/* Page Header */}
-      <div className="page-header mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="page-title">Course Management</h1>
-            <p className="page-subtitle">
-              Browse and manage all available courses
-            </p>
-          </div>
-          {isAdmin && (
-            <Link
-              to="/courses/add"
-              className="btn btn-primary flex items-center gap-2"
-            >
-              <Plus size={18} /> Add Course
-            </Link>
-          )}
+    <>
+      <PageHeader
+        title="Courses"
+        subtitle={courses ? `${courses.length} course${courses.length === 1 ? '' : 's'} available` : 'Browse the catalogue'}
+      >
+        {isAdmin && (
+          <Link to="/courses/new" className="btn btn-primary"><Plus size={16} /> New course</Link>
+        )}
+      </PageHeader>
+
+      <div className="toolbar">
+        <div className="input-icon">
+          <Search size={16} />
+          <input
+            className="input"
+            placeholder="Search by name, trainer or topic…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
+        {categories.length > 0 && (
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        )}
+        <select className="select" value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="">All levels</option>
+          <option value="beginner">Beginner</option>
+          <option value="intermediate">Intermediate</option>
+          <option value="advanced">Advanced</option>
+        </select>
+        <select className="select" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="newest">Newest first</option>
+          <option value="name">Name A–Z</option>
+          <option value="popular">Most popular</option>
+        </select>
+        {isStudent && (
+          <label className="row small">
+            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
+            My courses only
+          </label>
+        )}
       </div>
 
-      {error && <div className="alert alert-error mb-6">{error}</div>}
+      <FormAlert>{error?.message}</FormAlert>
+      {loading && !courses && <LoadingBlock message="Loading courses…" />}
 
-      {/* Search & Filter Section */}
-      <div className="card mb-6">
-        <div className="card-body">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            {/* Search */}
-            <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto max-w-md">
-              <div className="relative w-full">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input
-                  className="form-input pl-10"
-                  type="text"
-                  placeholder="Search courses by name or trainer..."
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Duration Filter */}
-            <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-              <label className="form-label text-sm self-center sm:self-auto">
-                Filter by Duration
-              </label>
-              <select
-                className="form-select"
-                value={durationFilter}
-                onChange={(e) => setDurationFilter(e.target.value)}
-              >
-                <option value="all">All Durations</option>
-                {durations.map((duration) => (
-                  <option key={duration} value={duration}>
-                    {duration}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Results Count */}
-            <div className="text-sm text-muted self-center sm:self-auto">
-              {filteredCourses.length} course{
-                filteredCourses.length !== 1 ? 's' : ''
-              } found
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Courses Table */}
-      <div className="card">
-        <div className="card-body">
-          {filteredCourses.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-secondary text-lg">No courses found.</p>
-              {isAdmin && (
-                <Link
-                  to="/courses/add"
-                  className="mt-4 btn btn-primary btn-sm"
-                >
-                  <Plus size={18} /> Create Your First Course
-                </Link>
-              )}
-            </div>
+      {courses && visible.length === 0 && (
+        <div className="card">
+          {filtersActive ? (
+            <EmptyState icon={Search} title="No matching courses">Try a different search or clear the filters.</EmptyState>
           ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Course Name</th>
-                    <th>Trainer</th>
-                    <th>Duration</th>
-                    <th className="text-center">Created</th>
-                    {isAdmin && <th className="text-right">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCourses.map((course) => (
-                    <tr key={course.id}>
-                      <td className="font-medium">{course.course_name}</td>
-                      <td>{course.trainer_name}</td>
-                      <td>{course.duration}</td>
-                      <td className="text-center text-sm text-muted">
-                        {new Date(course.created_at).toLocaleDateString()}
-                      </td>
-                      {isAdmin && (
-                        <td className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Link
-                              to={`/courses/${course.id}/edit`}
-                              className="btn btn-outline btn-sm"
-                              title="Edit course"
-                            >
-                              <Edit3 size={16} />
-                            </Link>
-                            <button
-                              onClick={() => handleDelete(course.id)}
-                              disabled={deletingId === course.id}
-                              className="btn btn-danger btn-sm"
-                              title="Delete course"
-                            >
-                              {deletingId === course.id ? (
-                                <div className="spinner" />
-                              ) : (
-                                <Trash2 size={16} />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <EmptyState
+              icon={BookOpen}
+              title="No courses yet"
+              action={isAdmin && <Link to="/courses/new" className="btn btn-primary"><Plus size={16} /> Add the first course</Link>}
+            >
+              {isAdmin ? 'Create a course and it will show up here.' : 'Check back soon — new courses are on the way.'}
+            </EmptyState>
           )}
-        </div>
-      </div>
-
-      {!isAdmin && (
-        <div className="mt-6 alert alert-info">
-          <p className="text-sm">
-            You are viewing courses as a student. Contact an administrator to
-            manage courses.
-          </p>
         </div>
       )}
-    </div>
+
+      <div className="course-grid">
+        {visible.map((course) => (
+          <CourseCard key={course.id} course={course} onChange={replaceCourse} />
+        ))}
+      </div>
+    </>
   )
 }
