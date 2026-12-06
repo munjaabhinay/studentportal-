@@ -29,9 +29,10 @@ export function createApp() {
   // Without a database or secrets nothing else can work: say so clearly.
   if (config.problems.length || !pool) {
     api.use((_req, _res, next) => {
-      const error = new Error(`Server is not configured: ${config.problems.join(' ')} Open /api/health for details.`)
+      const error = new Error(`The server is not set up yet: ${config.problems.join(' ')}`)
       error.status = 503
       error.code = 'server_not_configured'
+      error.expose = true
       next(error)
     })
   } else {

@@ -29,11 +29,16 @@ export function errorHandler(error, _req, res, _next) {
   }
   if (status === 429 && error.retryAfter) res.set('Retry-After', String(error.retryAfter))
 
-  const databaseHint = status >= 500 ? describeDatabaseError(error) : null
+  // 4xx messages and errors marked `expose` are written for users; other 5xx
+  // details stay in the server log.
+  if (status < 500 || error.expose) {
+    return res.status(status).json({ error: { code: error.code, message: error.message } })
+  }
+  const databaseHint = describeDatabaseError(error)
   res.status(status).json({
     error: {
-      code: status >= 500 ? (databaseHint ? 'database_error' : 'internal_error') : error.code,
-      message: status >= 500 ? databaseHint || 'Something went wrong on the server. Please try again.' : error.message,
+      code: databaseHint ? 'database_error' : 'internal_error',
+      message: databaseHint || 'Something went wrong on the server. Please try again.',
     },
   })
 }
