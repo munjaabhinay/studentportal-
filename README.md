@@ -1,88 +1,146 @@
-# Student Course Management Portal
+# CoursePortal
 
-React 19 and Vite frontend with an Express API and Supabase-hosted PostgreSQL database. The application does not use Supabase Auth or the Supabase JavaScript client. Password hashing, login, sessions, authorization, and all database access happen on the server.
+A student course portal built with React + Vite on the front end, an Express API, and PostgreSQL on Supabase. It deploys to Vercel as a static site plus one serverless function.
 
-## Architecture
+Sign-in uses **email and password only**. There's no SMS, no OTP, no email verification, no activation codes and no third-party API keys. Signing up creates the account immediately, and administrators can change anything about an account afterwards.
 
-- `src/`: React pages, role-aware routes, and same-origin `/api` requests.
-- `server/`: Express API, PostgreSQL connection pool, database-backed sessions and rate limits, password hashing, authorization, and the one-time admin bootstrap utility.
-- `api/index.js`: shared Vercel Node function entry point for the Express API.
-- `supabase/migrations/20261125180000_custom_database_auth.sql`: incremental migration for custom accounts, activation codes, sessions, rate limits, role grants, and legacy profile import.
-- `database/schema.sql`: base schema for a new database; existing installations must use the incremental migration.
+## Features
 
-## Local setup
+**Everyone**
+- Sign up with just an email and a password. Sign in, sign out, change your password, and edit your name.
+- Sessions are kept in a secure HttpOnly cookie for 7 days.
+- Light and dark theme, and a layout that works on phones.
 
-Requirements: Node.js 20.19+ (or 22.12+) and an existing Supabase PostgreSQL project.
+**Students**
+- Browse courses with search, category and level filters, and sorting.
+- Enroll in or drop a course. Seat limits are enforced, so a full course can't be oversubscribed.
+- A dashboard showing "My courses" and suggestions.
 
-1. Apply `supabase/migrations/20261125180000_custom_database_auth.sql` in the Supabase SQL Editor. It imports profile IDs, names, emails, roles, and timestamps into `public.users` with a null password hash, preserves the existing `profiles` and `courses` rows, and removes the old `on_auth_user_created` trigger and `profiles` foreign keys to the legacy Auth table. It does not import Supabase Auth password hashes, which are not exportable.
-2. The migration creates a non-login `portal_api` database role with the API's table permissions. Create a dedicated database login in Supabase **Database → Roles** and grant it membership:
+**Administrators**
+- An overview page with numbers, the most popular courses and recent activity.
+- Create, edit and delete courses, each with a category, level, seat limit and description.
+- See which students are enrolled in a course and export that list as CSV.
+- A user list with search and filters. Edit any user's name, email, role or status, set their password, or delete them. Export the list as CSV.
+- An activity log of sign-ins, account changes and course changes.
 
-   ```sql
-   GRANT portal_api TO portal_api_login;
-   ```
+**Security**
+- Passwords are hashed with bcrypt (cost 12).
+- An account locks for 15 minutes after 5 wrong passwords.
+- Sign-in and sign-up are rate-limited per IP address and per email, with counters stored in the database.
+- State-changing requests must come from the portal's own website (CSRF protection), and every request goes through Helmet security headers.
+- Roles are checked against the database on every request. The last remaining admin can't be demoted, disabled or deleted.
+- Supabase's public Data API can't reach any table: RLS is on, there are no policies, and all grants are revoked.
 
-   Use that login for the API, not the database owner. Keep its credentials on the server only.
-3. Copy `.env.example` to `.env`. Set `DATABASE_URL` to the dedicated login's PostgreSQL connection string (TLS enabled), generate independent random values for `SESSION_SECRET` and `RATE_LIMIT_SECRET`, and set the exact local origins in `APP_ORIGINS`. Never prefix server secrets with `VITE_`.
-4. Install packages:
+## Project structure
 
-   ```bash
-   npm install
-   ```
-5. Start the API and frontend in separate terminals:
-
-   ```bash
-   npm run dev:api
-   npm run dev
-   ```
-
-   Open `http://localhost:5173`. Vite proxies `/api` requests to the local Express server.
-
-### Initial administrator and legacy accounts
-
-An authorized database operator runs `npm run bootstrap-admin` once from an interactive terminal. The script asks for email, name, and a password without echoing the password, then promotes or creates that first admin and permanently marks bootstrap complete. It does not grant admin through the public registration endpoint. Keep the bootstrap command and database credentials restricted to a trusted operator.
-
-Legacy accounts cannot reuse their old Supabase Auth passwords. After the initial admin signs in, open **Registered students** and issue each legacy user a one-time setup/reset code. Codes expire in 48 hours, are stored as hashes, and are shown only once; deliver them to the intended user through a secure channel. Users select **Enter a code** on the login page to set a new password. No email or password-recovery messages are sent.
-
-All self-service registrations receive the `student` role. Authenticated admins may manage accounts through the server API. The API checks the user's current database role for every protected request and prevents deleting or demoting the last admin.
-
-## Database migration notes
-
-- Apply the new migration once to an existing project. Do not rerun `database/schema.sql` against an existing database.
-- The migration aborts before importing when it detects missing or duplicate profile emails, so an operator can resolve those records rather than silently losing them.
-- Existing course and profile tables/data remain in place. New custom accounts and roles are stored in `public.users`.
-- The prior timestamped migration is retained as historical migration history. The new migration drops the legacy Auth profile trigger/function. The application no longer calls Auth or references `auth.users`; no new schema relation points to it.
-- If setting up a brand-new database manually, run `database/schema.sql`, then the timestamped migration. The migration skips profile import when no legacy `profiles` table exists.
-
-## Security
-
-- Passwords use bcrypt with cost factor 12; plain-text passwords are never stored. API serializers never return password hashes.
-- Sessions use an HttpOnly, SameSite cookie and the PostgreSQL-backed session store; production cookies are Secure.
-- Login, registration, and activation are rate-limited using PostgreSQL-backed counters. The API validates request bodies, uses parameterized SQL, sends security headers, limits JSON size, and checks request origins on state-changing requests.
-- Role checks come from `public.users` on the server for each protected operation. Frontend role-based route checks are only for UX and are not an authorization boundary.
-- `DATABASE_URL`, session secrets, and rate-limit secrets must exist only in backend environment settings. The frontend does not contain a Supabase URL, anon key, service-role key, or database credential.
-- Because this is a custom password system without email, users cannot prove email ownership through verification. Password changes for legacy accounts and account resets require an administrator-issued one-time code.
-
-## Vercel deployment
-
-The project is configured as a Vite static site plus a shared Vercel Node function. `vercel.json` rewrites `/api/*` to `api/index.js` and sends other paths to the SPA. Keep the project root as the Vercel Root Directory, build command `npm run build`, and output directory `dist`.
-
-Set these **server-side environment variables** for every Vercel environment that should run the app (Production and Preview):
-
-- `DATABASE_URL` — PostgreSQL connection string for a dedicated login that is a member of `portal_api`; use the Supabase pooler/connection option suitable for your deployment region and require TLS.
-- `SESSION_SECRET` — independent random secret, at least 32 characters.
-- `RATE_LIMIT_SECRET` — another independent random secret, at least 32 characters.
-- `APP_ORIGINS` — comma-separated exact browser origins for the deployment, such as `https://your-project.vercel.app`. Add Preview origins explicitly if Preview deployments should be usable.
-- `DATABASE_SSL=true`
-- `PG_POOL_MAX=2` (adjust only with awareness of the Supabase connection limit).
-
-Do not use `VITE_` on these variables. Do not configure Supabase Auth keys for the frontend. Redeploy after changing Vercel environment variables. Configure the Vercel function region near the PostgreSQL project to reduce latency. Vercel functions and the Vite frontend share the same origin, so the session cookie remains first-party.
-
-## Commands
-
-```bash
-npm test
-npm run build
-npm run preview
+```
+api/index.js                 Vercel serverless entry -> Express app
+server/
+  config.js                  environment settings (missing values are reported at /api/health)
+  db.js                      PostgreSQL pool with Supabase-compatible TLS
+  app.js                     Express setup: security headers, sessions, routes
+  middleware/                auth (sessions, roles), origin check, rate limits, errors
+  routes/                    health, auth, courses, admin
+  services/                  auth, users, courses, audit log (all SQL lives here)
+  lib/                       validation, password hashing
+  tests/                     node:test unit tests
+src/
+  main.jsx, App.jsx          providers and routes
+  context/AuthContext.jsx    current user plus sign in/up/out
+  services/api.js            fetch wrapper for /api
+  components/                layout pieces, forms, modal, toast, confirm dialog...
+  hooks/                     useAsync, useTheme
+  lib/                       date formatting, CSV export
+  layouts/MainLayout.jsx     sidebar and top bar
+  pages/                     auth/, courses/, admin/, Dashboard, Profile, NotFound
+supabase/migrations/         SQL migrations, run in order
 ```
 
-End-to-end authentication and database tests require a configured PostgreSQL project and server environment; they are not simulated by the build.
+## Setup
+
+### 1. Database (Supabase)
+
+Open **Supabase → SQL Editor**, paste the contents of
+`supabase/migrations/20261206000000_email_password_auth.sql`, and click **Run**.
+
+- You can run it more than once safely. It works on a database where the two older migrations were already applied, and on a brand-new one.
+- It keeps all existing users, courses and profiles. It adds the new columns and tables (enrollments and audit log), deletes the old activation-code tables, and locks the tables away from Supabase's public API.
+
+### 2. Environment variables
+
+Copy `.env.example` to `.env` and fill in two values:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Supabase → **Project Settings → Database → Connection string → Transaction pooler**, with your database password filled in |
+| `SESSION_SECRET` | Any random value of at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+
+Everything else is optional; see the comments in `.env.example`.
+
+### 3. Run locally
+
+```bash
+npm install
+npm run dev:api     # API on http://localhost:3001
+npm run dev         # app on http://localhost:5173 (proxies /api)
+```
+
+### 4. Make yourself an administrator
+
+Sign up in the app, then run this in the Supabase SQL Editor:
+
+```sql
+UPDATE public.users SET role = 'admin' WHERE email = lower('you@example.com');
+```
+
+Sign out and sign in again. From then on you can promote other users from **Users** in the app.
+
+## Deploying to Vercel
+
+1. Import the repository. Vercel reads the build settings from `vercel.json`.
+2. Under **Project Settings → Environment Variables**, add `DATABASE_URL` and `SESSION_SECRET` for Production and Preview.
+3. Deploy, then open `https://<your-app>.vercel.app/api/health`. It should show `"status": "ok"`.
+
+You don't need `APP_ORIGINS` on Vercel. Requests from the same site are always allowed, and that includes preview URLs.
+
+## Troubleshooting sign-in or sign-up
+
+Open **`/api/health`** first. It reports the problem in plain words:
+
+| What `/api/health` says | Fix |
+|---|---|
+| `DATABASE_URL is not set` / `SESSION_SECRET must be set` | Add the variable in Vercel, then **redeploy** |
+| `Database login failed` | Wrong password in `DATABASE_URL` |
+| `database could not be reached` | Use the **Transaction pooler** string (port 6543), not the direct connection |
+| `Secure database connection failed` | Remove `?sslmode=...` from the URL, or set `DATABASE_CA_CERT` |
+| `Run the latest migration` | Run the migration in the SQL Editor (step 1) |
+
+Accounts copied over from the old Supabase Auth setup have no password. Two ways to fix that: the person signs up again with the same email, which sets their password and keeps their data. Or an admin uses **Users → ⋯ → Set password**.
+
+## API
+
+All endpoints are under `/api`. Every endpoint except health and the sign-in/sign-up ones needs a session cookie.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/health` | anyone |
+| POST | `/auth/register` `{ email, password }` | anyone |
+| POST | `/auth/login` `{ email, password }` | anyone |
+| POST | `/auth/logout` | anyone |
+| GET / PATCH | `/auth/me` | signed in |
+| POST | `/auth/change-password` | signed in |
+| GET | `/courses`, `/courses/:id` | signed in |
+| POST / PATCH / DELETE | `/courses`, `/courses/:id` | admin |
+| POST / DELETE | `/courses/:id/enrollment` | student |
+| GET | `/courses/:id/students` | admin |
+| GET | `/admin/stats`, `/admin/users`, `/admin/audit-logs` | admin |
+| PATCH / DELETE | `/admin/users/:id` | admin |
+| POST | `/admin/users/:id/password` | admin |
+
+## Scripts
+
+```bash
+npm test          # unit tests (no database needed)
+npm run build     # production build into dist/
+npm run start     # run the API without watch mode
+```
