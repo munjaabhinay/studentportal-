@@ -1,8 +1,9 @@
-import 'dotenv/config'
 import app from './app.js'
+import { config } from './config.js'
 
-const port = Number(process.env.PORT || 3001)
-
-app.listen(port, () => {
-  console.log(`Portal API listening on http://localhost:${port}`)
+app.listen(config.port, () => {
+  console.log(`Portal API listening on http://localhost:${config.port}`)
+  if (config.problems.length) {
+    console.warn('Configuration problems:\n - ' + config.problems.join('\n - '))
+  }
 })
