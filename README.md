@@ -68,14 +68,11 @@ Open **Supabase → SQL Editor**, paste the contents of
 
 ### 2. Environment variables
 
-Copy `.env.example` to `.env` and fill in two values:
+Only one setting is required: `DATABASE_URL`. Put it in `.env` locally and in Vercel's Environment Variables for the live site. Its value is Supabase → **Connect → Transaction pooler**, with your database password filled in.
 
-| Variable | Value |
-|---|---|
-| `DATABASE_URL` | Supabase → **Project Settings → Database → Connection string → Transaction pooler**, with your database password filled in |
-| `SESSION_SECRET` | Any random value of at least 32 characters. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+On Vercel you can skip this step if the Supabase integration is connected. The integration sets `POSTGRES_URL` automatically, and the API reads that too.
 
-Everything else is optional; see the comments in `.env.example`.
+Everything else is optional, including `SESSION_SECRET`; see `.env.example`.
 
 ### 3. Run locally
 
@@ -98,7 +95,7 @@ Sign out and sign in again. From then on you can promote other users from **User
 ## Deploying to Vercel
 
 1. Import the repository. Vercel reads the build settings from `vercel.json`.
-2. Under **Project Settings → Environment Variables**, add `DATABASE_URL` and `SESSION_SECRET` for Production and Preview.
+2. Under **Project Settings → Environment Variables**, add `DATABASE_URL` for Production and Preview. Alternatively, connect the Supabase integration under **Integrations**.
 3. Deploy, then open `https://<your-app>.vercel.app/api/health`. It should show `"status": "ok"`.
 
 You don't need `APP_ORIGINS` on Vercel. Requests from the same site are always allowed, and that includes preview URLs.
@@ -109,7 +106,7 @@ Open **`/api/health`** first. It reports the problem in plain words:
 
 | What `/api/health` says | Fix |
 |---|---|
-| `DATABASE_URL is not set` / `SESSION_SECRET must be set` | Add the variable in Vercel, then **redeploy** |
+| `No database connection string found` | Add `DATABASE_URL` in Vercel (Production ticked), then **redeploy** |
 | `Database login failed` | Wrong password in `DATABASE_URL` |
 | `database could not be reached` | Use the **Transaction pooler** string (port 6543), not the direct connection |
 | `Secure database connection failed` | Remove `?sslmode=...` from the URL, or set `DATABASE_CA_CERT` |
